@@ -1,0 +1,50 @@
+# Justitay: PostgreSQL + pgAdmin (geliştirme)
+# Kullanım: repo kökünde `.env.docker.example` dosyasını `.env.docker` olarak kopyalayıp düzenleyin, sonra:
+#   docker compose --env-file .env.docker up -d
+# Şifreleri üretimde asla varsayılan bırakmayın.
+#
+# pgAdmin bağlantı özeti:
+# - Tarayıcı (bu compose’taki pgAdmin): sunucu docker/pgadmin/servers.json ile ön tanımlı; Host=postgres.
+# - Windows’ta kurulu pgAdmin masaüstü: Host=127.0.0.1, Port=.env.docker POSTGRES_PORT (varsayılan 5432).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: justitay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-justitay_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-justitay}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - justitay_pgdata:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: justitay-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      # servers.json her başlangıçta yüklensin (eski/bozuk sunucu kaydı kalmasın)
+      PGADMIN_REPLACE_SERVERS_ON_STARTUP: "True"
+    ports:
+      - "${PGADMIN_PORT:-50580}:80"
+    volumes:
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  justitay_pgdata:
